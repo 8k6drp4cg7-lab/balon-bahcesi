@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#8fd3ff">
+<title>Balon Bahçesi</title>
+<meta name="claude:search" content="3-6 yaş çocuklar için Türkçe bir balon patlatma oyunu. Oyun sesli bir görev verir ve çocuk söylenen renkteki, rakamdaki ya da şekildeki balonları patlatarak renkleri, sayıları ve şekilleri öğrenir. Gökyüzü ve çimen sahnesinde yükselen renkli balonlar, 14 bölümlük bir harita ve yıldızlar vardır. Eğitici okul öncesi oyunu, renk ve sayı öğrenme oyunu.">
+
+<style>
+  :root {
+    --gok-ust: #8fd3ff;
+    --gok-alt: #e3f5ff;
+    --murekkep: #22324a;
+    --soluk: #5a6b80;
+    --kart: #ffffffe6;
+    --vurgu: #ff4d5e;
+    --vurgu-golge: #c73444;
+    --altin: #ffc93c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: linear-gradient(var(--gok-ust), var(--gok-alt));
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    color: var(--murekkep);
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #sahne { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+
+  /* Bulutlar */
+  .bulut { position: absolute; width: 160px; height: 50px; background: #fff; border-radius: 999px; opacity: .8; z-index: 1; animation: kay linear infinite; }
+  .bulut::before, .bulut::after { content: ""; position: absolute; background: #fff; border-radius: 50%; }
+  .bulut::before { width: 70px; height: 70px; left: 25px; top: -35px; }
+  .bulut::after { width: 55px; height: 55px; left: 80px; top: -22px; }
+  @keyframes kay { from { transform: translateX(-200px); } to { transform: translateX(calc(100vw + 200px)); } }
+
+  /* Çimen */
+  #cimen {
+    position: absolute; left: -10%; right: -10%; bottom: -8vh; height: 22vh;
+    background: #6fcf5a; border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+    box-shadow: inset 0 12px 0 #86dc71; z-index: 5; pointer-events: none;
+  }
+
+  /* Balonlar */
+  .balon { position: absolute; left: 0; top: 0; z-index: 3; will-change: transform; cursor: pointer; touch-action: none; }
+  .balon::after {
+    content: ""; position: absolute; left: 50%; top: 80%; width: 2px; height: 45%;
+    background: #33445566; transform: translateX(-50%); pointer-events: none;
+  }
+  .govde {
+    position: absolute; inset: 0 0 18% 0;
+    border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%;
+    background:
+      radial-gradient(circle at 32% 27%, #ffffffc0 0 7%, transparent 8%),
+      radial-gradient(circle at 38% 35%, color-mix(in srgb, var(--c) 65%, white), var(--c) 55%, color-mix(in srgb, var(--c) 78%, black));
+    box-shadow: inset -6px -10px 18px #00000022;
+  }
+  .govde::after {
+    content: ""; position: absolute; left: 50%; bottom: -9px; width: 16px; height: 12px;
+    transform: translateX(-50%); background: color-mix(in srgb, var(--c) 85%, black);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .etiket { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: grid; place-items: center; pointer-events: none; }
+  .etiket svg { width: 100%; height: 100%; fill: #fff; stroke: #00000055; stroke-width: 5; stroke-linejoin: round; overflow: visible; }
+  .sayiEtiket { color: #fff; font-weight: 900; line-height: 1; -webkit-text-stroke: 3px #00000055; paint-order: stroke fill; }
+
+  .balon.pat .govde { animation: patla .22s ease-out forwards; }
+  .balon.pat::after { display: none; }
+  @keyframes patla { to { transform: scale(1.45); opacity: 0; } }
+  .balon.salla .govde { animation: salla .45s ease-in-out; }
+  @keyframes salla { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+
+  .parca { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; pointer-events: none; z-index: 4; animation: sac .5s ease-out forwards; }
+  @keyframes sac { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+
+  .konfeti { position: fixed; top: -20px; width: 10px; height: 14px; border-radius: 2px; z-index: 40; pointer-events: none; animation: dus var(--d) ease-in forwards; }
+  @keyframes dus { to { transform: translate(var(--x), 110vh) rotate(var(--r)); } }
+
+  /* Üst bar */
+  #ust {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+    padding: max(12px, env(safe-area-inset-top)) 16px 8px; pointer-events: none;
+    visibility: hidden;
+  }
+  #ust.goster { visibility: visible; }
+  #ust > * { pointer-events: auto; }
+  .yuvarlak {
+    min-width: 56px; height: 56px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: var(--kart); font-size: 24px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 4px 0 #00000014; flex: none;
+  }
+  #gorev {
+    background: var(--kart); border-radius: 24px; padding: 8px 16px 10px; text-align: center;
+    box-shadow: 0 4px 0 #00000014; cursor: pointer; min-width: 0;
+  }
+  #bolumEtiket { font-size: 13px; font-weight: 800; color: var(--soluk); letter-spacing: .02em; }
+  #gorevMetin { font-size: clamp(17px, 4.4vw, 28px); font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px 8px; flex-wrap: wrap; }
+  .renkTop { width: 28px; height: 28px; border-radius: 50%; background: var(--c); box-shadow: inset -3px -4px 6px #0003; flex: none; display: grid; place-items: center; }
+  .renkTop svg { width: 62%; height: 62%; fill: #fff; stroke: #00000055; stroke-width: 6; stroke-linejoin: round; overflow: visible; }
+  .rakamRozet { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 10px; background: var(--murekkep); color: #fff; display: grid; place-items: center; font-weight: 900; }
+  .sekilRozet { width: 30px; height: 30px; flex: none; }
+  .sekilRozet svg { width: 100%; height: 100%; fill: var(--murekkep); }
+  #noktalar { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+  .nokta { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--c); transition: transform .2s; }
+  .nokta.dolu { background: var(--c); transform: scale(1.15); }
+
+  /* Katmanlar (menü, harita, sonuç) */
+  .katman { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: #8fd3ffb3; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); overflow-y: auto; touch-action: pan-y; }
+  .katman.gizli { display: none; }
+  .kart { background: #fff; border-radius: 32px; padding: 26px 22px; text-align: center; width: min(440px, 100%); box-shadow: 0 10px 0 #00000014; }
+  .kart h1 { margin: 0 0 6px; font-size: clamp(34px, 9vw, 50px); line-height: 1.1; }
+  .kart h2 { margin: 0 0 14px; font-size: clamp(28px, 7vw, 38px); line-height: 1.15; }
+  .kart p { margin: 0 0 20px; font-size: 20px; }
+  .buyukDugme {
+    font-size: 30px; font-weight: 800; color: #fff; background: var(--vurgu);
+    border: 0; border-radius: 999px; padding: 14px 48px; box-shadow: 0 6px 0 var(--vurgu-golge);
+  }
+  .buyukDugme:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--vurgu-golge); }
+  .ikinciDugme { font-size: 20px; font-weight: 800; background: #eef4fa; border: 0; border-radius: 999px; padding: 12px 22px; box-shadow: 0 4px 0 #d3dde8; }
+  .ikinciDugme:active { transform: translateY(3px); box-shadow: 0 1px 0 #d3dde8; }
+  .dugmeler { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .dugmeSira { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .ebeveyn { margin-top: 20px; font-size: 14px; color: var(--soluk); line-height: 1.4; }
+  .menuBalonlar { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
+  .menuBalonlar span { width: 34px; height: 42px; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; background: var(--c); box-shadow: inset -4px -6px 8px #0002; animation: zipla 1.4s ease-in-out infinite; }
+  .menuBalonlar span:nth-child(2) { animation-delay: .2s; }
+  .menuBalonlar span:nth-child(3) { animation-delay: .4s; }
+  .menuBalonlar span:nth-child(4) { animation-delay: .6s; }
+  @keyframes zipla { 50% { transform: translateY(-8px); } }
+
+  /* Bölüm haritası */
+  #bolumIzgara { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .bolumDugme {
+    aspect-ratio: 1; border: 0; border-radius: 20px; background: #eef4fa; box-shadow: 0 4px 0 #d3dde8;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px;
+  }
+  .bolumDugme:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #d3dde8; }
+  .bolumDugme .no { font-size: 22px; font-weight: 900; line-height: 1; }
+  .bolumDugme .ikon { font-size: 18px; line-height: 1; }
+  .bolumDugme .yildizlar { font-size: 12px; letter-spacing: 1px; line-height: 1; }
+  .bolumDugme.siradaki { background: #fff4d6; box-shadow: 0 4px 0 #f0d58a; outline: 3px solid var(--altin); }
+  .bolumDugme:disabled { opacity: .5; cursor: default; }
+  .dolu-y { color: var(--altin); }
+  .bos-y { color: #c8d2dc; }
+  .kucukLink { margin-top: 6px; background: none; border: 0; color: var(--soluk); font-size: 13px; text-decoration: underline; padding: 6px; }
+
+  /* Sonuç */
+  #sonucYildiz { font-size: 64px; line-height: 1; margin: 6px 0 18px; display: flex; justify-content: center; gap: 6px; }
+  #sonucYildiz span { display: inline-block; transform: scale(0); animation: yildizGel .45s ease-out forwards; }
+  #sonucYildiz span:nth-child(2) { animation-delay: .25s; }
+  #sonucYildiz span:nth-child(3) { animation-delay: .5s; }
+  @keyframes yildizGel { 60% { transform: scale(1.3) rotate(10deg); } 100% { transform: scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bulut, .menuBalonlar span { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="sahne">
+    <div class="bulut" style="top:14%; animation-duration:70s; animation-delay:-20s"></div>
+    <div class="bulut" style="top:30%; animation-duration:95s; animation-delay:-60s; transform:scale(.7)"></div>
+    <div class="bulut" style="top:52%; animation-duration:80s; animation-delay:-5s"></div>
+    <div id="cimen"></div>
+  </div>
+
+  <div id="ust">
+    <button class="yuvarlak" id="evBtn" aria-label="Bölümlere dön">🏠</button>
+    <div id="gorev" role="button" aria-label="Görevi tekrar dinle">
+      <div id="bolumEtiket"></div>
+      <div id="gorevMetin"></div>
+      <div id="noktalar"></div>
+    </div>
+    <button class="yuvarlak" id="sesBtn" aria-label="Sesi aç veya kapat">🔊</button>
+  </div>
+
+  <!-- Başlangıç -->
+  <div class="katman" id="menu">
+    <div class="kart">
+      <div class="menuBalonlar">
+        <span style="--c:#ff4d5e"></span><span style="--c:#3d8bff"></span><span style="--c:#ffd23f"></span><span style="--c:#3ccf6e"></span>
+      </div>
+      <h1>Balon Bahçesi</h1>
+      <p>Söylenen balonları bul ve patlat!</p>
+      <button class="buyukDugme" id="oyna">Oyna</button>
+      <div class="ebeveyn">Ebeveynler için: Reklam yok, satın alma yok,<br>internet gerekmez, hiçbir veri toplanmaz.</div>
+    </div>
+  </div>
+
+  <!-- Bölüm haritası -->
+  <div class="katman gizli" id="harita">
+    <div class="kart">
+      <h2>Bölümler</h2>
+      <div id="bolumIzgara"></div>
+      <button class="kucukLink" id="sifirla">İlerlemeyi sıfırla</button>
+    </div>
+  </div>
+
+  <!-- Bölüm sonu -->
+  <div class="katman gizli" id="sonuc">
+    <div class="kart">
+      <h2 id="sonucBaslik">Bölüm bitti!</h2>
+      <div id="sonucYildiz"></div>
+      <div class="dugmeler">
+        <button class="buyukDugme" id="sonrakiBtn">Sonraki ▶</button>
+        <div class="dugmeSira">
+          <button class="ikinciDugme" id="tekrarBtn">↻ Tekrar</button>
+          <button class="ikinciDugme" id="haritaBtn">Bölümler</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ================= İçerik ================= */
+  const RENKLER = [
+    { ad: "kırmızı", bul: "kırmızıyı", c: "#ff4d5e" },
+    { ad: "mavi",    bul: "maviyi",    c: "#3d8bff" },
+    { ad: "sarı",    bul: "sarıyı",    c: "#ffd23f" },
+    { ad: "yeşil",   bul: "yeşili",    c: "#3ccf6e" },
+    { ad: "mor",     bul: "moru",      c: "#a259ff" },
+    { ad: "turuncu", bul: "turuncuyu", c: "#ff9a3c" },
+  ];
+  const SEKILLER = [
+    { ad: "yıldız", sifat: "yıldızlı", bul: "yıldızlıyı", svg: '<path d="M50 5 62 37 96 38 69 59 79 93 50 73 21 93 31 59 4 38 38 37Z"/>' },
+    { ad: "kalp",   sifat: "kalpli",   bul: "kalpliyi",   svg: '<path d="M50 90C22 70 6 53 6 33 6 18 17 8 30 8c9 0 16 5 20 13 4-8 11-13 20-13 13 0 24 10 24 25 0 20-16 37-44 57Z"/>' },
+    { ad: "üçgen",  sifat: "üçgenli",  bul: "üçgenliyi",  svg: '<path d="M50 8 94 88H6Z"/>' },
+    { ad: "kare",   sifat: "kareli",   bul: "kareliyi",   svg: '<rect x="12" y="12" width="76" height="76" rx="10"/>' },
+    { ad: "ay",     sifat: "aylı",     bul: "aylıyı",     svg: '<path d="M64 6A46 46 0 1 0 94 70 38 38 0 0 1 64 6Z"/>' },
+  ];
+  const SAYI = ["sıfır", "bir", "iki", "üç", "dört", "beş"];
+  const SAYI_BUL = ["", "biri", "ikiyi", "üçü", "dördü", "beşi"];
+  const OVGU = ["Aferin!", "Harika!", "Süpersin!", "Bravo!", "Çok güzel!"];
+  const TUR_IKON = { renk: "🎈", sayi: "🔢", sekil: "⭐", karisik: "🌈" };
+
+  // Bölümler: kolaydan zora. Yeni bölüm eklemek için bu listeye bir satır eklemek yeterli.
+  // tur: renk | sayi | sekil | karisik
+  // renk/sekil/sayi: kaç renk/şekil/rakam kullanılacağı, hedef: görev başına kaç balon, gorev: bölümdeki görev sayısı, hiz: piksel/sn
+  const BOLUMLER = [
+    { tur: "renk",    renk: 3, hedef: 1, gorev: 3, hiz: 55 },
+    { tur: "renk",    renk: 3, hedef: 2, gorev: 3, hiz: 60 },
+    { tur: "sayi",    sayi: 3,           gorev: 4, hiz: 55 },
+    { tur: "renk",    renk: 4, hedef: 2, gorev: 3, hiz: 65 },
+    { tur: "sekil",   sekil: 3,          gorev: 4, hiz: 60 },
+    { tur: "renk",    renk: 4, hedef: 3, gorev: 3, hiz: 70 },
+    { tur: "sayi",    sayi: 5,           gorev: 4, hiz: 65 },
+    { tur: "sekil",   sekil: 5,          gorev: 4, hiz: 65 },
+    { tur: "renk",    renk: 6, hedef: 3, gorev: 3, hiz: 75 },
+    { tur: "karisik", renk: 2, sekil: 2, gorev: 3, hiz: 65 },
+    { tur: "sayi",    sayi: 5,           gorev: 5, hiz: 80 },
+    { tur: "renk",    renk: 6, hedef: 4, gorev: 3, hiz: 85 },
+    { tur: "karisik", renk: 3, sekil: 3, gorev: 4, hiz: 70 },
+    { tur: "karisik", renk: 4, sekil: 4, gorev: 4, hiz: 80 },
+  ];
+
+  const EN_FAZLA_BALON = 7;
+  const URETIM_ARALIGI = 800; // ms
+  const KAYIT_ANAHTARI = "balonBahcesi.v1";
+
+  /* ================= Yardımcılar ================= */
+  const $ = (id) => document.getElementById(id);
+  const sahne = $("sahne"), ust = $("ust"), gorevKart = $("gorev");
+  const gorevMetin = $("gorevMetin"), noktalar = $("noktalar"), bolumEtiket = $("bolumEtiket");
+  const rastgele = (dizi) => dizi[Math.floor(Math.random() * dizi.length)];
+  const buyukHarf = (s) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
+  const el = (etiket, sinif, metin) => {
+    const e = document.createElement(etiket);
+    if (sinif) e.className = sinif;
+    if (metin != null) e.textContent = metin;
+    return e;
+  };
+  const svg = (ic) => `<svg viewBox="0 0 100 100" aria-hidden="true">${ic}</svg>`;
+
+  /* ================= İlerleme (yalnızca bu cihazda) ================= */
+  function kayitOku() {
+    try {
+      const v = JSON.parse(localStorage.getItem(KAYIT_ANAHTARI));
+      if (v && typeof v.acik === "number") return { acik: Math.max(1, v.acik), yildiz: v.yildiz || {} };
+    } catch (e) { /* gizli mod vb. */ }
+    return { acik: 1, yildiz: {} };
+  }
+  function kayitYaz() {
+    try { localStorage.setItem(KAYIT_ANAHTARI, JSON.stringify(ilerleme)); } catch (e) { /* yoksay */ }
+  }
+  let ilerleme = kayitOku();
+
+  /* ================= Durum ================= */
+  const d = {
+    durum: "menu", // menu | harita | oyun | kutlama | bitti
+    bolum: 0,
+    gorevNo: 0,
+    hata: 0,
+    gorev: null,
+    sayac: 0,
+    onceki: null,
+    balonlar: [],
+    ses: true,
+    sonUretim: 0,
+    son: 0,
+  };
+
+  /* ================= Ses efektleri ================= */
+  let ac = null;
+  function sesBaslat() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ac = new AC();
+    }
+    if (ac && ac.state === "suspended") ac.resume();
+  }
+  function ton(f1, f2, sure, tip = "sine", vol = 0.25, gecikme = 0) {
+    if (!ac || !d.ses) return;
+    const t = ac.currentTime + gecikme;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = tip;
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + sure);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + sure);
+    o.connect(g).connect(ac.destination);
+    o.start(t);
+    o.stop(t + sure + 0.02);
+  }
+  function patSesi() {
+    if (!ac || !d.ses) return;
+    const n = Math.floor(ac.sampleRate * 0.12);
+    const buf = ac.createBuffer(1, n, ac.sampleRate);
+    const k = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) k[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const kaynak = ac.createBufferSource();
+    kaynak.buffer = buf;
+    const filtre = ac.createBiquadFilter();
+    filtre.type = "bandpass"; filtre.frequency.value = 1200; filtre.Q.value = 0.8;
+    const g = ac.createGain(); g.gain.value = 0.9;
+    kaynak.connect(filtre).connect(g).connect(ac.destination);
+    kaynak.start();
+    ton(500, 1100, 0.12, "triangle", 0.15);
+  }
+  const boingSesi = () => ton(320, 140, 0.35, "sine", 0.3);
+  const kazanSesi = () => [523, 659, 784, 1047].forEach((f, i) => ton(f, f * 1.001, 0.25, "triangle", 0.22, i * 0.12));
+  const bolumSesi = () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => ton(f, f * 1.001, 0.3, "triangle", 0.22, i * 0.13));
+
+  /* ================= Konuşma ================= */
+  const konusmaVar = "speechSynthesis" in window;
+  let trSes = null;
+  function sesleriYukle() {
+    trSes = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("tr")) || null;
+  }
+  if (konusmaVar) { sesleriYukle(); speechSynthesis.onvoiceschanged = sesleriYukle; }
+  function soyle(metin) {
+    if (!d.ses || !konusmaVar) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(metin);
+    u.lang = "tr-TR";
+    if (trSes) u.voice = trSes;
+    u.rate = 0.95; u.pitch = 1.15;
+    speechSynthesis.speak(u);
+  }
+
+  /* ================= Görevler ================= */
+  // Bir önceki görevle aynı hedefi seçmemeye çalışır.
+  function farkliSec(liste, anahtar) {
+    const adaylar = liste.filter((x) => anahtar(x) !== d.onceki);
+    return rastgele(adaylar.length ? adaylar : liste);
+  }
+  const renkTop = (renk, sekil) => {
+    const t = el("span", "renkTop");
+    t.style.setProperty("--c", renk.c);
+    if (sekil) t.innerHTML = svg(sekil.svg);
+    return t;
+  };
+
+  function gorevOlustur(B) {
+    const renkler = RENKLER.slice(0, B.renk || RENKLER.length);
+    const sekiller = SEKILLER.slice(0, B.sekil || SEKILLER.length);
+    const hedefSayi = B.hedef || 1;
+
+    if (B.tur === "renk") {
+      const h = farkliSec(renkler, (r) => r.ad);
+      return {
+        anahtar: h.ad, hedefSayi, nokta: h.c,
+        eslesir: (p) => p.renk === h,
+        ornek: () => ({ renk: h }),
+        celdirici: () => ({ renk: rastgele(renkler.filter((r) => r !== h)) }),
+        cumle: `${buyukHarf(SAYI[hedefSayi])} ${h.ad} balon patlat!`,
+        yanlis: (p) => `Bu ${p.renk.ad}. ${buyukHarf(h.bul)} bul!`,
+        rozet: () => [el("span", null, buyukHarf(SAYI[hedefSayi])), renkTop(h), el("span", null, `${h.ad} balon`)],
+      };
+    }
+
+    if (B.tur === "sayi") {
+      const rakamlar = Array.from({ length: B.sayi }, (_, i) => i + 1);
+      const n = farkliSec(rakamlar, (x) => "s" + x);
+      return {
+        anahtar: "s" + n, hedefSayi, nokta: "#ff9a3c",
+        eslesir: (p) => p.sayi === n,
+        ornek: () => ({ renk: rastgele(RENKLER), sayi: n }),
+        celdirici: () => ({ renk: rastgele(RENKLER), sayi: rastgele(rakamlar.filter((x) => x !== n)) }),
+        cumle: `${buyukHarf(SAYI[n])} yazan balonu patlat!`,
+        yanlis: (p) => `Bu ${SAYI[p.sayi]}. ${buyukHarf(SAYI_BUL[n])} bul!`,
+        rozet: () => [el("span", "rakamRozet", String(n)), el("span", null, "yazan balon")],
+      };
+    }
+
+    if (B.tur === "sekil") {
+      const s = farkliSec(sekiller, (x) => x.ad);
+      return {
+        anahtar: s.ad, hedefSayi, nokta: "#a259ff",
+        eslesir: (p) => p.sekil === s,
+        ornek: () => ({ renk: rastgele(RENKLER), sekil: s }),
+        celdirici: () => ({ renk: rastgele(RENKLER), sekil: rastgele(sekiller.filter((x) => x !== s)) }),
+        cumle: `${buyukHarf(s.sifat)} balonu patlat!`,
+        yanlis: (p) => `Bu ${p.sekil.sifat}. ${buyukHarf(s.bul)} bul!`,
+        rozet: () => {
+          const r = el("span", "sekilRozet");
+          r.innerHTML = svg(s.svg);
+          return [r, el("span", null, `${s.sifat} balon`)];
+        },
+      };
+    }
+
+    // karisik: renk + şekil
+    const kombinasyonlar = [];
+    renkler.forEach((r) => sekiller.forEach((s) => kombinasyonlar.push({ r, s })));
+    const h = farkliSec(kombinasyonlar, (k) => k.r.ad + k.s.ad);
+    return {
+      anahtar: h.r.ad + h.s.ad, hedefSayi, nokta: h.r.c,
+      eslesir: (p) => p.renk === h.r && p.sekil === h.s,
+      ornek: () => ({ renk: h.r, sekil: h.s }),
+      celdirici: () => {
+        // Yarı yarıya: rengi ya da şekli aynı olan "tuzak" balon
+        let r, s;
+        do {
+          r = Math.random() < 0.5 ? h.r : rastgele(renkler);
+          s = Math.random() < 0.5 ? h.s : rastgele(sekiller);
+        } while (r === h.r && s === h.s);
+        return { renk: r, sekil: s };
+      },
+      cumle: `${buyukHarf(h.r.ad)} ${h.s.sifat} balonu patlat!`,
+      yanlis: (p) => `Bu ${p.renk.ad} ${p.sekil.sifat}. ${buyukHarf(h.r.ad)} ${h.s.bul} bul!`,
+      rozet: () => [renkTop(h.r, h.s), el("span", null, `${h.r.ad} ${h.s.sifat} balon`)],
+    };
+  }
+
+  /* ================= Ekranlar ================= */
+  function katmanGoster(id) {
+    ["menu", "harita", "sonuc"].forEach((k) => $(k).classList.toggle("gizli", k !== id));
+  }
+
+  function haritaGoster() {
+    d.durum = "harita";
+    balonlariTemizle();
+    ust.classList.remove("goster");
+    if (konusmaVar) speechSynthesis.cancel();
+    const izgara = $("bolumIzgara");
+    izgara.innerHTML = "";
+    BOLUMLER.forEach((B, i) => {
+      const acik = i < ilerleme.acik;
+      const yildiz = ilerleme.yildiz[i + 1] || 0;
+      const b = el("button", "bolumDugme");
+      b.disabled = !acik;
+      if (acik && i === ilerleme.acik - 1 && !yildiz) b.classList.add("siradaki");
+      b.append(el("span", "ikon", acik ? TUR_IKON[B.tur] : "🔒"), el("span", "no", String(i + 1)));
+      const y = el("span", "yildizlar");
+      for (let k = 1; k <= 3; k++) y.append(el("span", k <= yildiz ? "dolu-y" : "bos-y", "★"));
+      b.append(y);
+      b.setAttribute("aria-label", `Bölüm ${i + 1}${acik ? `, ${yildiz} yıldız` : ", kilitli"}`);
+      b.addEventListener("click", () => { sesBaslat(); bolumBaslat(i); });
+      izgara.append(b);
+    });
+    katmanGoster("harita");
+  }
+
+  function bolumBaslat(i) {
+    d.bolum = i;
+    d.gorevNo = 0;
+    d.hata = 0;
+    d.onceki = null;
+    balonlariTemizle();
+    katmanGoster(null);
+    ust.classList.add("goster");
+    yeniGorev();
+  }
+
+  function yeniGorev() {
+    const B = BOLUMLER[d.bolum];
+    d.gorev = gorevOlustur(B);
+    d.onceki = d.gorev.anahtar;
+    d.sayac = 0;
+    d.durum = "oyun";
+    gorevGoster();
+    soyle(d.gorev.cumle);
+  }
+
+  function gorevGoster() {
+    const B = BOLUMLER[d.bolum];
+    bolumEtiket.textContent = `Bölüm ${d.bolum + 1} · ${d.gorevNo + 1}/${B.gorev}`;
+    gorevMetin.replaceChildren(...d.gorev.rozet());
+    noktalar.replaceChildren();
+    for (let i = 0; i < d.gorev.hedefSayi; i++) {
+      const n = el("span", "nokta");
+      n.style.setProperty("--c", d.gorev.nokta);
+      noktalar.append(n);
+    }
+  }
+
+  function gorevBitti() {
+    const B = BOLUMLER[d.bolum];
+    d.gorevNo++;
+    if (d.gorevNo >= B.gorev) { bolumBitti(); return; }
+    d.durum = "kutlama";
+    kazanSesi();
+    soyle(rastgele(OVGU));
+    konfeti(25);
+    setTimeout(() => { if (d.durum === "kutlama") yeniGorev(); }, 2200);
+  }
+
+  function bolumBitti() {
+    d.durum = "bitti";
+    const yildiz = d.hata === 0 ? 3 : d.hata <= 2 ? 2 : 1;
+    const no = d.bolum + 1;
+    ilerleme.yildiz[no] = Math.max(ilerleme.yildiz[no] || 0, yildiz);
+    ilerleme.acik = Math.min(BOLUMLER.length, Math.max(ilerleme.acik, no + 1));
+    kayitYaz();
+
+    const son = no === BOLUMLER.length;
+    $("sonucBaslik").textContent = son ? "Bütün bölümleri bitirdin! 🏆" : `Bölüm ${no} bitti!`;
+    const ys = $("sonucYildiz");
+    ys.replaceChildren();
+    for (let k = 1; k <= 3; k++) ys.append(el("span", k <= yildiz ? "dolu-y" : "bos-y", "★"));
+    $("sonrakiBtn").style.display = son ? "none" : "";
+    bolumSesi();
+    soyle(son ? "Bütün bölümleri bitirdin! Süpersin!" : `Bölüm bitti! ${rastgele(OVGU)}`);
+    konfeti(60);
+    setTimeout(() => { if (d.durum === "bitti") katmanGoster("sonuc"); }, 700);
+  }
+
+  /* ================= Balonlar ================= */
+  function balonlariTemizle() {
+    d.balonlar.forEach((b) => b.el.remove());
+    d.balonlar = [];
+  }
+
+  function balonUret() {
+    const W = innerWidth, H = innerHeight;
+    const B = BOLUMLER[d.bolum];
+    const boy = Math.max(70, Math.min(120, Math.min(W, H) * 0.16));
+    const eslesen = d.balonlar.filter((b) => d.gorev.eslesir(b.p)).length;
+    const p = d.durum === "oyun" && (eslesen < 2 || Math.random() < 0.35)
+      ? d.gorev.ornek()
+      : d.gorev.celdirici();
+
+    const kutu = el("div", "balon");
+    kutu.style.setProperty("--c", p.renk.c);
+    kutu.style.width = boy + "px";
+    kutu.style.height = boy * 1.25 + "px";
+    const govde = el("div", "govde");
+    if (p.sayi) {
+      const s = el("span", "etiket sayiEtiket", String(p.sayi));
+      s.style.fontSize = boy * 0.52 + "px";
+      govde.append(s);
+    } else if (p.sekil) {
+      const s = el("span", "etiket");
+      s.innerHTML = svg(p.sekil.svg);
+      s.style.width = s.style.height = boy * 0.46 + "px";
+      govde.append(s);
+    }
+    kutu.append(govde);
+    sahne.append(kutu);
+
+    const b = {
+      el: kutu, p, boy,
+      x: 10 + Math.random() * Math.max(0, W - boy - 20),
+      cx: 0,
+      y: H * 0.86 - boy * 0.3,
+      hiz: B.hiz * (0.85 + Math.random() * 0.3),
+      faz: Math.random() * Math.PI * 2,
+      patladi: false,
+    };
+    kutu._balon = b;
+    d.balonlar.push(b);
+  }
+
+  function parcacik(x, y, renk) {
+    for (let i = 0; i < 10; i++) {
+      const p = el("i", "parca");
+      const aci = (i / 10) * Math.PI * 2;
+      p.style.left = x + "px";
+      p.style.top = y + "px";
+      p.style.background = renk;
+      p.style.setProperty("--dx", Math.cos(aci) * 70 + "px");
+      p.style.setProperty("--dy", Math.sin(aci) * 70 + "px");
+      sahne.append(p);
+      setTimeout(() => p.remove(), 600);
+    }
+  }
+
+  function patlat(b) {
+    b.patladi = true;
+    patSesi();
+    const r = b.el.getBoundingClientRect();
+    parcacik(r.left + r.width / 2, r.top + r.height * 0.4, b.p.renk.c);
+    b.el.classList.add("pat");
+    setTimeout(() => b.el.remove(), 250);
+  }
+
+  function yanlis(b) {
+    d.hata++;
+    boingSesi();
+    b.el.classList.remove("salla");
+    void b.el.offsetWidth;
+    b.el.classList.add("salla");
+    soyle(d.gorev.yanlis(b.p));
+  }
+
+  function konfeti(adet) {
+    for (let i = 0; i < adet; i++) {
+      const p = el("i", "konfeti");
+      p.style.left = Math.random() * innerWidth + "px";
+      p.style.background = RENKLER[i % RENKLER.length].c;
+      p.style.setProperty("--d", 1.6 + Math.random() * 1.2 + "s");
+      p.style.setProperty("--r", Math.random() * 720 - 360 + "deg");
+      p.style.setProperty("--x", Math.random() * 120 - 60 + "px");
+      p.style.animationDelay = Math.random() * 0.3 + "s";
+      document.body.append(p);
+      setTimeout(() => p.remove(), 3500);
+    }
+  }
+
+  /* ================= Etkileşim ================= */
+  sahne.addEventListener("pointerdown", (e) => {
+    const kutu = e.target.closest(".balon");
+    if (!kutu || !kutu._balon || kutu._balon.patladi) return;
+    const b = kutu._balon;
+    sesBaslat();
+    if (d.durum === "kutlama") { patlat(b); return; } // kutlamada her balon patlar, sayılmaz
+    if (d.durum !== "oyun") return;
+
+    if (d.gorev.eslesir(b.p)) {
+      patlat(b);
+      d.sayac++;
+      const n = noktalar.children[d.sayac - 1];
+      if (n) n.classList.add("dolu");
+      if (d.sayac >= d.gorev.hedefSayi) gorevBitti();
+      else soyle(buyukHarf(SAYI[d.sayac]));
+    } else {
+      yanlis(b);
+    }
+  });
+
+  gorevKart.addEventListener("click", () => { if (d.gorev) { sesBaslat(); soyle(d.gorev.cumle); } });
+  $("sesBtn").addEventListener("click", (e) => {
+    d.ses = !d.ses;
+    e.currentTarget.textContent = d.ses ? "🔊" : "🔇";
+    if (!d.ses && konusmaVar) speechSynthesis.cancel();
+    if (d.ses) sesBaslat();
+  });
+  $("evBtn").addEventListener("click", haritaGoster);
+  $("oyna").addEventListener("click", () => {
+    sesBaslat();
+    // İlk kez oynayan çocuk doğrudan 1. bölüme girer; sonrasında harita açılır.
+    if (ilerleme.acik === 1 && !ilerleme.yildiz[1]) bolumBaslat(0);
+    else haritaGoster();
+  });
+  $("sonrakiBtn").addEventListener("click", () => bolumBaslat(Math.min(d.bolum + 1, BOLUMLER.length - 1)));
+  $("tekrarBtn").addEventListener("click", () => bolumBaslat(d.bolum));
+  $("haritaBtn").addEventListener("click", haritaGoster);
+  // confirm() bazı ortamlarda (ör. Claude Artifact) engellendiği için iki dokunuşla onay
+  let sifirlaZamanlayici = null;
+  $("sifirla").addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    if (!sifirlaZamanlayici) {
+      btn.textContent = "Emin misin? Silmek için tekrar dokun";
+      sifirlaZamanlayici = setTimeout(() => {
+        btn.textContent = "İlerlemeyi sıfırla";
+        sifirlaZamanlayici = null;
+      }, 4000);
+      return;
+    }
+    clearTimeout(sifirlaZamanlayici);
+    sifirlaZamanlayici = null;
+    btn.textContent = "İlerlemeyi sıfırla";
+    ilerleme = { acik: 1, yildiz: {} };
+    kayitYaz();
+    haritaGoster();
+  });
+
+  /* ================= Ana döngü ================= */
+  function dongu(t) {
+    const dt = Math.min((t - (d.son || t)) / 1000, 0.05);
+    d.son = t;
+
+    if ((d.durum === "oyun" || d.durum === "kutlama") &&
+        t - d.sonUretim > URETIM_ARALIGI && d.balonlar.length < EN_FAZLA_BALON) {
+      balonUret();
+      d.sonUretim = t;
+    }
+
+    for (const b of d.balonlar) {
+      if (b.patladi) continue;
+      b.y -= b.hiz * dt;
+      b.faz += dt * 1.6;
+      b.cx = b.x + Math.sin(b.faz) * 14;
+      b.el.style.transform = `translate(${b.cx}px, ${b.y}px) rotate(${Math.sin(b.faz) * 4}deg)`;
+      if (b.y < -b.boy * 2) { b.patladi = true; b.el.remove(); }
+    }
+    d.balonlar = d.balonlar.filter((b) => !b.patladi);
+    requestAnimationFrame(dongu);
+  }
+  requestAnimationFrame(dongu);
+
+  // Testler için oyunun iç durumuna erişim
+  window.__balon = { d, BOLUMLER, bolumBaslat, haritaGoster, ilerleme: () => ilerleme };
+})();
+</script>
+</body>
+</html>
