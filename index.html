@@ -314,7 +314,7 @@
   function sesBaslat() {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) ac = new AC();
+      if (AC) { ac = new AC(); onYukle(); }
     }
     if (ac && ac.state === "suspended") ac.resume();
   }
@@ -350,21 +350,86 @@
   const kazanSesi = () => [523, 659, 784, 1047].forEach((f, i) => ton(f, f * 1.001, 0.25, "triangle", 0.22, i * 0.12));
   const bolumSesi = () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => ton(f, f * 1.001, 0.3, "triangle", 0.22, i * 0.13));
 
-  /* ================= Konuşma ================= */
+  /* ================= Konuşma =================
+     Önce sesler/ klasöründeki kayıtlı kadın sesi (her cihazda çalışır),
+     kayıt yoksa veya yüklenemezse tarayıcının Türkçe sesi kullanılır. */
+  const SES_KLASORU = "sesler/";
+  const TR_HARF = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u" };
+  // Cümleden dosya adı: "Bir mavi balon patlat!" -> "bir-mavi-balon-patlat"
+  const dosyaAdi = (metin) => metin.toLocaleLowerCase("tr-TR")
+    .replace(/[çğıöşü]/g, (h) => TR_HARF[h])
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  let sesListesi = null;              // kayıtlı seslerin adları (Set)
+  const sesTamponlari = new Map();    // ad -> Promise<AudioBuffer>
+  fetch(SES_KLASORU + "liste.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((l) => { if (Array.isArray(l)) { sesListesi = new Set(l); onYukle(); } })
+    .catch(() => { /* dosyadan açıldıysa veya liste yoksa tarayıcı sesi kullanılır */ });
+
+  function tampon(ad) {
+    if (!sesTamponlari.has(ad)) {
+      const p = fetch(SES_KLASORU + ad + ".mp4")
+        .then((r) => { if (!r.ok) throw new Error(ad); return r.arrayBuffer(); })
+        .then((b) => new Promise((res, rej) => ac.decodeAudioData(b, res, rej)));
+      p.catch(() => sesTamponlari.delete(ad)); // başarısızsa sonra yeniden denensin
+      sesTamponlari.set(ad, p);
+    }
+    return sesTamponlari.get(ad);
+  }
+  // Ses açıldıktan sonra tüm kayıtları arka planda hazırla (toplam ~1 MB)
+  function onYukle() {
+    if (ac && sesListesi) sesListesi.forEach((ad) => tampon(ad).catch(() => {}));
+  }
+
   const konusmaVar = "speechSynthesis" in window;
   let trSes = null;
   function sesleriYukle() {
     trSes = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("tr")) || null;
   }
   if (konusmaVar) { sesleriYukle(); speechSynthesis.onvoiceschanged = sesleriYukle; }
-  function soyle(metin) {
-    if (!d.ses || !konusmaVar) return;
-    speechSynthesis.cancel();
+
+  let konusmaNo = 0;
+  let calanKaynak = null;
+  function sustur() {
+    konusmaNo++;
+    if (calanKaynak) { try { calanKaynak.stop(); } catch (e) { /* zaten bitti */ } calanKaynak = null; }
+    if (konusmaVar) speechSynthesis.cancel();
+  }
+  function tarayiciyaSoylet(metin) {
+    if (!konusmaVar) return;
     const u = new SpeechSynthesisUtterance(metin);
     u.lang = "tr-TR";
     if (trSes) u.voice = trSes;
     u.rate = 0.95; u.pitch = 1.15;
     speechSynthesis.speak(u);
+  }
+  async function kayitliCal(parcalar, no) {
+    try {
+      const tamponlar = await Promise.all(parcalar.map((p) => tampon(dosyaAdi(p))));
+      for (const t of tamponlar) {
+        if (no !== konusmaNo || !d.ses) return;
+        await new Promise((res) => {
+          const k = ac.createBufferSource();
+          k.buffer = t;
+          k.connect(ac.destination);
+          k.onended = res;
+          calanKaynak = k;
+          k.start();
+        });
+      }
+    } catch (e) {
+      if (no === konusmaNo && d.ses) tarayiciyaSoylet(parcalar.join(" "));
+    }
+  }
+  // metin: tek cümle ya da sırayla söylenecek cümle parçaları dizisi
+  function soyle(metin) {
+    sustur();
+    if (!d.ses) return;
+    const parcalar = Array.isArray(metin) ? metin : [metin];
+    if (ac && sesListesi && parcalar.every((p) => sesListesi.has(dosyaAdi(p)))) kayitliCal(parcalar, konusmaNo);
+    else tarayiciyaSoylet(parcalar.join(" "));
   }
 
   /* ================= Görevler ================= */
@@ -380,47 +445,48 @@
     return t;
   };
 
-  function gorevOlustur(B) {
+  // secim verilirse hedef o olur (ses listesi üretmek için); verilmezse rastgele seçilir.
+  function gorevOlustur(B, secim) {
     const renkler = RENKLER.slice(0, B.renk || RENKLER.length);
     const sekiller = SEKILLER.slice(0, B.sekil || SEKILLER.length);
     const hedefSayi = B.hedef || 1;
 
     if (B.tur === "renk") {
-      const h = farkliSec(renkler, (r) => r.ad);
+      const h = secim || farkliSec(renkler, (r) => r.ad);
       return {
         anahtar: h.ad, hedefSayi, nokta: h.c,
         eslesir: (p) => p.renk === h,
         ornek: () => ({ renk: h }),
         celdirici: () => ({ renk: rastgele(renkler.filter((r) => r !== h)) }),
         cumle: `${buyukHarf(SAYI[hedefSayi])} ${h.ad} balon patlat!`,
-        yanlis: (p) => `Bu ${p.renk.ad}. ${buyukHarf(h.bul)} bul!`,
+        yanlis: (p) => [`Bu ${p.renk.ad}.`, `${buyukHarf(h.bul)} bul!`],
         rozet: () => [el("span", null, buyukHarf(SAYI[hedefSayi])), renkTop(h), el("span", null, `${h.ad} balon`)],
       };
     }
 
     if (B.tur === "sayi") {
       const rakamlar = Array.from({ length: B.sayi }, (_, i) => i + 1);
-      const n = farkliSec(rakamlar, (x) => "s" + x);
+      const n = secim || farkliSec(rakamlar, (x) => "s" + x);
       return {
         anahtar: "s" + n, hedefSayi, nokta: "#ff9a3c",
         eslesir: (p) => p.sayi === n,
         ornek: () => ({ renk: rastgele(RENKLER), sayi: n }),
         celdirici: () => ({ renk: rastgele(RENKLER), sayi: rastgele(rakamlar.filter((x) => x !== n)) }),
         cumle: `${buyukHarf(SAYI[n])} yazan balonu patlat!`,
-        yanlis: (p) => `Bu ${SAYI[p.sayi]}. ${buyukHarf(SAYI_BUL[n])} bul!`,
+        yanlis: (p) => [`Bu ${SAYI[p.sayi]}.`, `${buyukHarf(SAYI_BUL[n])} bul!`],
         rozet: () => [el("span", "rakamRozet", String(n)), el("span", null, "yazan balon")],
       };
     }
 
     if (B.tur === "sekil") {
-      const s = farkliSec(sekiller, (x) => x.ad);
+      const s = secim || farkliSec(sekiller, (x) => x.ad);
       return {
         anahtar: s.ad, hedefSayi, nokta: "#a259ff",
         eslesir: (p) => p.sekil === s,
         ornek: () => ({ renk: rastgele(RENKLER), sekil: s }),
         celdirici: () => ({ renk: rastgele(RENKLER), sekil: rastgele(sekiller.filter((x) => x !== s)) }),
         cumle: `${buyukHarf(s.sifat)} balonu patlat!`,
-        yanlis: (p) => `Bu ${p.sekil.sifat}. ${buyukHarf(s.bul)} bul!`,
+        yanlis: (p) => [`Bu ${p.sekil.sifat}.`, `${buyukHarf(s.bul)} bul!`],
         rozet: () => {
           const r = el("span", "sekilRozet");
           r.innerHTML = svg(s.svg);
@@ -432,7 +498,7 @@
     // karisik: renk + şekil
     const kombinasyonlar = [];
     renkler.forEach((r) => sekiller.forEach((s) => kombinasyonlar.push({ r, s })));
-    const h = farkliSec(kombinasyonlar, (k) => k.r.ad + k.s.ad);
+    const h = secim || farkliSec(kombinasyonlar, (k) => k.r.ad + k.s.ad);
     return {
       anahtar: h.r.ad + h.s.ad, hedefSayi, nokta: h.r.c,
       eslesir: (p) => p.renk === h.r && p.sekil === h.s,
@@ -447,7 +513,7 @@
         return { renk: r, sekil: s };
       },
       cumle: `${buyukHarf(h.r.ad)} ${h.s.sifat} balonu patlat!`,
-      yanlis: (p) => `Bu ${p.renk.ad} ${p.sekil.sifat}. ${buyukHarf(h.r.ad)} ${h.s.bul} bul!`,
+      yanlis: (p) => [`Bu ${p.renk.ad} ${p.sekil.sifat}.`, `${buyukHarf(h.r.ad)} ${h.s.bul} bul!`],
       rozet: () => [renkTop(h.r, h.s), el("span", null, `${h.r.ad} ${h.s.sifat} balon`)],
     };
   }
@@ -461,7 +527,7 @@
     d.durum = "harita";
     balonlariTemizle();
     ust.classList.remove("goster");
-    if (konusmaVar) speechSynthesis.cancel();
+    sustur();
     const izgara = $("bolumIzgara");
     izgara.innerHTML = "";
     BOLUMLER.forEach((B, i) => {
@@ -540,7 +606,7 @@
     for (let k = 1; k <= 3; k++) ys.append(el("span", k <= yildiz ? "dolu-y" : "bos-y", "★"));
     $("sonrakiBtn").style.display = son ? "none" : "";
     bolumSesi();
-    soyle(son ? "Bütün bölümleri bitirdin! Süpersin!" : `Bölüm bitti! ${rastgele(OVGU)}`);
+    soyle(son ? "Bütün bölümleri bitirdin! Süpersin!" : ["Bölüm bitti!", rastgele(OVGU)]);
     konfeti(60);
     setTimeout(() => { if (d.durum === "bitti") katmanGoster("sonuc"); }, 700);
   }
@@ -662,7 +728,7 @@
   $("sesBtn").addEventListener("click", (e) => {
     d.ses = !d.ses;
     e.currentTarget.textContent = d.ses ? "🔊" : "🔇";
-    if (!d.ses && konusmaVar) speechSynthesis.cancel();
+    if (!d.ses) sustur();
     if (d.ses) sesBaslat();
   });
   $("evBtn").addEventListener("click", haritaGoster);
@@ -719,8 +785,40 @@
   }
   requestAnimationFrame(dongu);
 
-  // Testler için oyunun iç durumuna erişim
-  window.__balon = { d, BOLUMLER, bolumBaslat, haritaGoster, ilerleme: () => ilerleme };
+  /* ================= Ses kaydı listesi =================
+     Oyunun söyleyebileceği bütün cümleler. araclar/sesleri-uret.py bu listeyi kayda alır.
+     Yeni cümle/bölüm eklenince listeyi yeniden üretip sesleri tekrar oluştur. */
+  function hedefListesi(B) {
+    const renkler = RENKLER.slice(0, B.renk || RENKLER.length);
+    const sekiller = SEKILLER.slice(0, B.sekil || SEKILLER.length);
+    if (B.tur === "renk") return renkler;
+    if (B.tur === "sayi") return Array.from({ length: B.sayi }, (_, i) => i + 1);
+    if (B.tur === "sekil") return sekiller;
+    const k = [];
+    renkler.forEach((r) => sekiller.forEach((s) => k.push({ r, s })));
+    return k;
+  }
+  function olasiBalonlar(B) {
+    if (B.tur === "renk") return hedefListesi(B).map((r) => ({ renk: r }));
+    if (B.tur === "sayi") return hedefListesi(B).map((n) => ({ renk: RENKLER[0], sayi: n }));
+    if (B.tur === "sekil") return hedefListesi(B).map((s) => ({ renk: RENKLER[0], sekil: s }));
+    return hedefListesi(B).map((k) => ({ renk: k.r, sekil: k.s }));
+  }
+  function tumCumleler() {
+    const c = new Set(["Bölüm bitti!", "Bütün bölümleri bitirdin! Süpersin!", ...OVGU]);
+    for (let n = 1; n <= 5; n++) c.add(buyukHarf(SAYI[n]));
+    for (const B of BOLUMLER) {
+      for (const h of hedefListesi(B)) {
+        const g = gorevOlustur(B, h);
+        c.add(g.cumle);
+        for (const p of olasiBalonlar(B)) if (!g.eslesir(p)) g.yanlis(p).forEach((x) => c.add(x));
+      }
+    }
+    return [...c].map((metin) => ({ metin, ad: dosyaAdi(metin) }));
+  }
+
+  // Testler ve ses üretimi için oyunun iç durumuna erişim
+  window.__balon = { d, BOLUMLER, bolumBaslat, haritaGoster, ilerleme: () => ilerleme, tumCumleler, dosyaAdi, sesListesi: () => sesListesi };
 })();
 </script>
 </body>

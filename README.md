@@ -5,7 +5,8 @@
 - 14 bölüm, 4 oyun türü: renk, sayı, şekil ve karışık
 - Süre baskısı, can veya kaybetme yok
 - Reklam yok, satın alma yok, hiçbir veri toplanmaz; ilerleme yalnızca cihazda saklanır
-- İnternet gerektirmez; tek bir HTML dosyasıdır
+- İnternet gerektirmez; bir HTML dosyası ve küçük ses dosyalarından oluşur
+- Sesli yönergeler: [Canora Turkish](https://huggingface.co/empiriolabsai/canora-turkish) "elif" yapay zekâ sesiyle üretildi (Apache 2.0)
 
 **Oyna:** https://8k6drp4cg7-lab.github.io/balon-bahcesi/
 
